@@ -8,6 +8,7 @@ import { RootTooltipProvider } from '@/components/ui/tooltip'
 import { registry } from '@/contrib/registry'
 import { en } from '@/i18n/en'
 import { $interfaceMode, setInterfaceMode } from '@/store/interface-mode'
+import * as routeTiles from '@/store/route-tiles'
 import { SIDEBAR_NAV_PREFS_AREA } from '@/store/sidebar-nav'
 
 import { AppContextMenu } from '../../context-menu/app-context-menu'
@@ -104,7 +105,33 @@ it('keeps plugin pages reachable and respects visibility, preferences, and unloa
   }
 })
 
-it('right-clicking a rail destination opens no menu, not even the app-wide one', () => {
+it('opens a registered plugin page beside the chat without navigating away', () => {
+  const dispose = registry.registerMany([
+    { area: ROUTES_AREA, id: 'board-route', data: { path: '/board' }, render: () => null },
+    { area: SIDEBAR_NAV_AREA, id: 'board-row', source: 'plugin:board', data: { label: 'Board', path: '/board' } }
+  ])
+  const open = vi.spyOn(routeTiles, 'openRouteTile').mockImplementation(() => {})
+  const navigate = vi.fn()
+
+  try {
+    render(
+      <MemoryRouter>
+        <RootTooltipProvider>
+          <SimplifiedGlobalNav onNavigate={navigate} />
+        </RootTooltipProvider>
+      </MemoryRouter>
+    )
+    fireEvent.contextMenu(screen.getByRole('button', { name: 'Board' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Open in split' }))
+    expect(open).toHaveBeenCalledExactlyOnceWith('/board', 'right')
+    expect(navigate).not.toHaveBeenCalled()
+  } finally {
+    open.mockRestore()
+    dispose()
+  }
+})
+
+it('keeps the fallback menu off destinations without a registered plugin route', () => {
   const dispose = registry.register({
     area: SIDEBAR_NAV_AREA,
     id: 'plain:page',

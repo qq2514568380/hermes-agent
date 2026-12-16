@@ -18,6 +18,7 @@ import figmaRobot from '@/assets/figma-rail-robot.svg'
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Tip, TipKeybindLabel } from '@/components/ui/tooltip'
+import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useContributions } from '@/contrib/react/use-contributions'
 import { useI18n } from '@/i18n'
 import { browserUiScale } from '@/lib/browser-zoom'
@@ -48,6 +49,7 @@ import type { IaAction } from '@/store/ia-metrics-contract'
 import { $inboxAvailable, $inboxUnreadCount } from '@/store/inbox'
 import { $sidebarOpen, toggleSidebarOpen } from '@/store/layout'
 import { $selectedStoredSessionId } from '@/store/session'
+import { openRouteTile } from '@/store/route-tiles'
 import { $focusedSessionIsTile } from '@/store/session-focus'
 import { applySidebarNavPrefs, SIDEBAR_NAV_PREFS_AREA } from '@/store/sidebar-nav'
 
@@ -62,7 +64,9 @@ import {
   ARTIFACTS_ROUTE,
   CAPABILITIES_ROUTE,
   CONNECTIONS_ROUTE,
+  contributedRoutes,
   CRON_ROUTE,
+  ROUTES_AREA,
   isOverlayView,
   NEW_CHAT_ROUTE,
   PROFILES_ROUTE,
@@ -76,6 +80,7 @@ import { $openSheet } from '../../shell/shell-sheet'
 import type { SidebarNavItem } from '../../types'
 
 import { INBOX_NAV_ITEM, inboxNavShown } from './inbox-nav-badge'
+import { CONTEXT_SPLIT_KIT, SplitSubmenu } from './split-submenu'
 import { useIaNavigationMetrics } from './use-ia-navigation-metrics'
 import { useSimplifiedPluginPages } from './use-simplified-plugin-pages'
 
@@ -129,6 +134,7 @@ function usePanelToggle(): (area: string, active: boolean) => null | PanelToggle
 }
 
 interface RailButtonProps {
+  splitPath?: string
   active: boolean
   area: string
   children: ReactNode
@@ -158,6 +164,7 @@ function RailButton({
   metric,
   onNavigate,
   panel,
+  splitPath,
   spot
 }: RailButtonProps) {
   const { t } = useI18n()
@@ -186,12 +193,11 @@ function RailButton({
       aria-expanded={panel ? panel.shown : undefined}
       aria-label={label}
       className="portal-nav-row"
-      // Rail destinations have no right-click menu: skip the app-wide fallback
-      // menu, and keep the browser's own menu off in the Webapp too.
+      // Keep the app-wide fallback off the rail, including plugin pages.
       data-context-menu-skip=""
       data-nav-spot={spot === null ? undefined : (spot ?? area)}
       onClick={handleClick}
-      onContextMenu={event => event.preventDefault()}
+      onContextMenu={splitPath ? undefined : event => event.preventDefault()}
       onFocus={() => preloadRailPage(area)}
       onPointerEnter={() => preloadRailPage(area)}
       type="button"
@@ -210,14 +216,30 @@ function RailButton({
     </button>
   )
 
-  return (
+  const trigger = splitPath ? <ContextMenuTrigger asChild>{row}</ContextMenuTrigger> : row
+  const button = (
     <Tip
       disabled={!collapsed}
       label={panel ? <TipKeybindLabel actionId="view.toggleSidebar" text={panel.label} /> : tipLabel}
       placement="left-rail"
     >
-      {row}
+      {trigger}
     </Tip>
+  )
+
+  return splitPath ? (
+    <ContextMenu>
+      {button}
+      <ContextMenuContent aria-label={label}>
+        <SplitSubmenu
+          kit={CONTEXT_SPLIT_KIT}
+          label={t.sidebar.row.openInSplit}
+          onSplit={dir => openRouteTile(splitPath, dir)}
+        />
+      </ContextMenuContent>
+    </ContextMenu>
+  ) : (
+    button
   )
 }
 
@@ -825,6 +847,7 @@ export function SimplifiedGlobalNav({ onNavigate, footer }: SimplifiedGlobalNavP
   // the whole tree, so Chats must navigate back instead of folding a sidebar nobody can see.
   const view = focusedSessionIsTile && !isOverlayView(routeView) ? 'chat' : routeView
   const pluginPages = useSimplifiedPluginPages()
+  const routes = contributedRoutes(useContributions(ROUTES_AREA))
   const navPrefs = useContributions(SIDEBAR_NAV_PREFS_AREA)
   const inboxAvailable = useStore($inboxAvailable)
   const inboxUnreadCount = useStore($inboxUnreadCount)
@@ -967,6 +990,7 @@ export function SimplifiedGlobalNav({ onNavigate, footer }: SimplifiedGlobalNavP
         onNavigate(item)
       }}
       panel={panelFor(item.area, item.active)}
+      splitPath={item.area === 'plugin' ? routes.find(route => route.path === item.route)?.path : undefined}
       spot={item.spot}
       unreadCount={item.area === 'inbox' ? inboxUnreadCount : undefined}
     >
