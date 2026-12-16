@@ -355,8 +355,37 @@ export function bindApi(
 
   restorePins()
   unsubs.push($pinnedBoards.listen(pins => storage.set(scopedKey(PINNED_BOARDS_KEY), pins)))
-  $boardSlug.set(storage.get(slugStorageKey(), ''))
-  unsubs.push($boardSlug.listen(slug => storage.set(slugStorageKey(), slug)))
+  // Keep live chat choices in this renderer. Shared storage only seeds a
+  // new chat and remembers the last explicit selection across restarts.
+  const focused = host.state.focusedStoredSessionId
+  const selections = new Map<string, string>()
+  const selectionKey = () => JSON.stringify([kanbanConnectionScope(), focused?.get() ?? null])
+  let restoring = false
+  const restoreSelection = () => {
+    const key = selectionKey()
+    const slug = selections.get(key) ?? storage.get(slugStorageKey(), '')
+
+    selections.set(key, slug)
+    restoring = true
+    try {
+      $boardSlug.set(slug)
+    } finally {
+      restoring = false
+    }
+  }
+
+  restoreSelection()
+  unsubs.push(
+    $boardSlug.listen(slug => {
+      if (!restoring) {
+        selections.set(selectionKey(), slug)
+        storage.set(slugStorageKey(), slug)
+      }
+    })
+  )
+  if (focused) {
+    unsubs.push(focused.listen(restoreSelection))
+  }
   open($boardSlug.get())
   unsubs.push($boardSlug.listen(open))
   unsubs.push(
@@ -372,7 +401,7 @@ export function bindApi(
 
       restorePins()
       const previous = $boardSlug.get()
-      $boardSlug.set(storage.get(slugStorageKey(), ''))
+      restoreSelection()
 
       if ($boardSlug.get() === previous) {
         open(previous)

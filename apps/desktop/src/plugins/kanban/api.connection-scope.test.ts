@@ -75,13 +75,14 @@ describe('kanban connection scope', () => {
     expect($boardSlug.get()).toBe('research')
     await vi.waitFor(() => expect(dials).toEqual(['/events?board=ops', '/events?board=research']))
 
-    // Same slug on the way back to a gateway with an equal selection still
-    // dials once — the backend behind the slug changed.
+    // Another window changed the shared default while this chat was away.
+    // Returning to it restores this renderer's selection and socket.
     stored.set('boardSlug', 'research')
     setConnection({ mode: 'local' } as never)
-    expect($boardSlug.get()).toBe('research')
+    expect($boardSlug.get()).toBe('ops')
+    expect(stored.get('boardSlug')).toBe('research')
     await vi.waitFor(() =>
-      expect(dials).toEqual(['/events?board=ops', '/events?board=research', '/events?board=research'])
+      expect(dials).toEqual(['/events?board=ops', '/events?board=research', '/events?board=ops'])
     )
 
     // Writes land under the scope current at write time.
